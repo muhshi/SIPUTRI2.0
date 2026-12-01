@@ -112,6 +112,10 @@
             .sp-cal-cell.is-weekend {
                 background-color: #fbfbfb;
             }
+            .sp-cal-cell.is-holiday {
+                background-color: #fff1f2;
+                border-color: #fecdd3;
+            }
             .sp-cal-cell.not-current-month {
                 background-color: #f9fafb;
                 opacity: 0.45;
@@ -125,14 +129,49 @@
                 align-items: center;
                 justify-content: space-between;
                 margin-bottom: 0.375rem;
+                gap: 0.25rem;
             }
             .sp-cal-day-number {
                 font-size: 0.8125rem;
                 font-weight: 700;
                 color: #111827;
             }
-            .sp-cal-day-number.weekend {
-                color: #ef4444;
+            .sp-cal-day-number.weekend,
+            .sp-cal-day-number.holiday {
+                color: #dc2626;
+            }
+            .sp-cal-holiday-pill {
+                font-size: 0.625rem;
+                font-weight: 700;
+                color: #991b1b;
+                background-color: #fee2e2;
+                border: 1px solid #fecaca;
+                border-radius: 0.25rem;
+                padding: 0.125rem 0.375rem;
+                margin-bottom: 0.25rem;
+                line-height: 1.2;
+                text-align: center;
+            }
+            .sp-cal-export-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.375rem;
+                background-color: #059669;
+                color: #ffffff !important;
+                font-size: 0.875rem;
+                font-weight: 600;
+                line-height: 1.25rem;
+                padding: 0.375rem 0.75rem;
+                border-radius: 0.5rem;
+                border: 1px solid #047857;
+                text-decoration: none !important;
+                cursor: pointer !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+                transition: background-color 0.15s ease, box-shadow 0.15s ease;
+            }
+            .sp-cal-export-btn:hover {
+                background-color: #047857;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
             }
             .sp-cal-edit-trigger {
                 font-size: 0.6875rem;
@@ -268,16 +307,27 @@
 
                 <div class="sp-cal-actions">
                     <!-- Tombol Export PDF 1 Halaman -->
-                    <x-filament::button
-                        tag="a"
-                        href="{{ route('export.jadwal-piket.pdf', ['bulan' => $currentMonth, 'tahun' => $currentYear]) }}"
+                    <a
+                        wire:key="export-pdf-{{ (int) $currentMonth }}-{{ (int) $currentYear }}"
+                        href="{{ route('export.jadwal-piket.pdf', ['bulan' => (int) $currentMonth, 'tahun' => (int) $currentYear]) }}"
                         target="_blank"
-                        color="success"
-                        size="sm"
-                        icon="heroicon-o-document-arrow-down"
+                        rel="noopener noreferrer"
+                        class="sp-cal-export-btn"
                     >
-                        Export PDF
-                    </x-filament::button>
+                        <x-filament::icon icon="heroicon-o-document-arrow-down" style="width: 16px; height: 16px; color: #ffffff;" />
+                        <span>Export PDF</span>
+                    </a>
+
+                    @if(($holidayScheduleCount ?? 0) > 0)
+                        <x-filament::button
+                            wire:click="mountAction('clearHolidaySchedules')"
+                            color="danger"
+                            size="sm"
+                            icon="heroicon-o-trash"
+                        >
+                            Hapus Jadwal Libur ({{ $holidayScheduleCount }})
+                        </x-filament::button>
+                    @endif
 
                     <!-- Tombol Generate Rotasi Otomatis -->
                     <x-filament::button
@@ -339,13 +389,15 @@
                         @foreach ($days as $day)
                             @php
                                 $isWeekend = $day['isWeekend'];
+                                $isHoliday = $day['isHoliday'] ?? false;
+                                $holidayName = $day['holidayName'] ?? null;
                                 $isCurrentMonth = $day['isCurrentMonth'];
                                 $slots = $day['slots'];
                             @endphp
-                            <div class="sp-cal-cell {{ $isWeekend ? 'is-weekend' : '' }} {{ !$isCurrentMonth ? 'not-current-month' : '' }}">
+                            <div class="sp-cal-cell {{ $isWeekend ? 'is-weekend' : '' }} {{ ($isCurrentMonth && $isHoliday) ? 'is-holiday' : '' }} {{ !$isCurrentMonth ? 'not-current-month' : '' }}">
                                 <!-- Header Cell Tanggal -->
                                 <div class="sp-cal-cell-top">
-                                    <span class="sp-cal-day-number {{ $isWeekend ? 'weekend' : '' }}">
+                                    <span class="sp-cal-day-number {{ $isWeekend ? 'weekend' : '' }} {{ ($isCurrentMonth && $isHoliday) ? 'holiday' : '' }}">
                                         {{ $day['date']->format('j') }}
                                     </span>
 
@@ -362,9 +414,17 @@
                                     @endif
                                 </div>
 
+                                @if($isCurrentMonth && $isHoliday && $holidayName)
+                                    <div class="sp-cal-holiday-pill" title="{{ $holidayName }}">
+                                        {{ $holidayName }}
+                                    </div>
+                                @endif
+
                                 <!-- Slot Kontainer -->
                                 <div class="sp-cal-slots-wrapper">
-                                    @if($day['filledCount'] === 0 && !$isWeekend && $isEditMode)
+                                    @if($day['filledCount'] === 0 && $isHoliday)
+                                        <div class="sp-cal-holiday-state" style="color: #b91c1c; font-weight: 600;">Libur Nasional</div>
+                                    @elseif($day['filledCount'] === 0 && !$isWeekend && $isEditMode)
                                         <button
                                             type="button"
                                             wire:click="mountAction('addJadwal', { tanggal: '{{ $day['dateString'] }}' })"

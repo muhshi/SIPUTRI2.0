@@ -145,6 +145,12 @@ chmod +x deploy.sh
 ## Changelog
 
 ### 2026-12-01
+- **Fix Tombol Export PDF, Penandaan & Skip Hari Libur Nasional, serta TTD Kepala BPS**:
+  - Memperbaiki tombol **Export PDF** pada `JadwalPiketCalendarWidget` agar menggunakan link `<a>` native dengan `wire:key` dinamis dan styling emerald solid (`.sp-cal-export-btn`) sehingga terhindar dari double-escape URL (`&amp;amp;`) maupun tampilan seolah *disabled* setelah generate atau perpindahan bulan.
+  - Memperbarui aksi **Rotasi Otomatis (Generate)** agar otomatis mengarahkan tampilan kalender ke bulan/tahun yang baru digenerate serta menyediakan toggle *Lewati Hari Libur Nasional & Cuti Bersama*.
+  - Menambahkan `config/holidays.php` dan `IndonesianHolidayService` berisi daftar resmi Hari Libur Nasional & Cuti Bersama (SKB 3 Menteri 2025–2027 beserta fallback tanggal tetap tahunan) yang otomatis dilewati saat `generateMonthlyRotation` berjalan dan ditandai di kalender maupun PDF.
+  - Menambahkan aksi **Hapus Jadwal Libur** pada toolbar kalender ketika terdeteksi penugasan jatuh pada tanggal libur nasional/cuti bersama.
+  - Memperbarui blok tanda tangan pada PDF jadwal piket (`resources/views/pdf/jadwal-piket.blade.php`) atas nama **Khomarudin** selaku **Kepala BPS Kabupaten Demak**.
 - **Fitur Export PDF Jadwal Petugas PST (1 Halaman A4 Landscape)**:
   - Menambahkan paket `barryvdh/laravel-dompdf` dan endpoint terproteksi `GET /export/jadwal-piket/pdf` (`ExportJadwalPiketPdfController`) untuk mengunduh/menampilkan jadwal piket bulanan dalam format PDF.
   - Merancang template PDF khusus 1 halaman penuh A4 Landscape (`resources/views/pdf/jadwal-piket.blade.php`) yang tetap terbaca jelas meski dalam kondisi sebulan penuh (hingga 23 hari kerja / 92 slot tugas dan 25+ petugas), lengkap dengan kop BPS Kabupaten Demak, jam layanan PST (Senin–Kamis & Jumat), badge `PEL`/`PNG` per shift Pagi & Siang, rekap jumlah penugasan petugas, keterangan, dan area tanda tangan.

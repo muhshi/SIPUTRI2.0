@@ -117,16 +117,24 @@ class JadwalPiketService
     }
 
     /**
-     * Membuat rotasi otomatis untuk hari kerja (Senin - Jumat) dalam satu bulan penuh.
+     * Membuat rotasi otomatis untuk hari kerja (Senin - Jumat) dalam satu bulan penuh,
+     * serta melewati Hari Libur Nasional & Cuti Bersama bila diaktifkan.
      */
-    public function generateMonthlyRotation(int $year, int $month, array $officerIds, bool $overwriteExisting = false): int
-    {
+    public function generateMonthlyRotation(
+        int $year,
+        int $month,
+        array $officerIds,
+        bool $overwriteExisting = false,
+        bool $skipHolidays = true,
+        bool $includeCutiBersama = true
+    ): int {
         $officerIds = array_values(array_unique(array_filter(array_map('intval', $officerIds))));
 
         if (count($officerIds) < 4) {
             throw new \InvalidArgumentException('Dibutuhkan minimal 4 petugas untuk rotasi piket harian.');
         }
 
+        $holidayService = app(IndonesianHolidayService::class);
         $startDate = Carbon::create($year, $month, 1);
         $endDate = $startDate->copy()->endOfMonth();
 
@@ -141,6 +149,15 @@ class JadwalPiketService
             }
 
             $dateString = $date->format('Y-m-d');
+
+            // Lewati Hari Libur Nasional / Cuti Bersama
+            if ($skipHolidays && $holidayService->isHoliday($date, $includeCutiBersama)) {
+                if ($overwriteExisting) {
+                    JadwalPiket::whereDate('tanggal', $dateString)->delete();
+                }
+                continue;
+            }
+
             $existing = JadwalPiket::whereDate('tanggal', $dateString)->get();
 
             // Jika tidak overwrite dan hari ini sudah terisi 4 slot penuh, lewati
@@ -167,6 +184,24 @@ class JadwalPiketService
         }
 
         return $scheduledDays;
+    }
+
+    /**
+     * Menghapus jadwal piket yang jatuh pada Hari Libur Nasional / Cuti Bersama di bulan tertentu.
+     */
+    public function clearHolidaySchedulesInMonth(int $year, int $month, bool $includeCutiBersama = true): int
+    {
+        $holidays = app(IndonesianHolidayService::class)->getHolidaysForMonth($year, $month, $includeCutiBersama);
+        if (empty($holidays)) {
+            return 0;
+        }
+
+        $deleted = 0;
+        foreach (array_keys($holidays) as $holidayDate) {
+            $deleted += JadwalPiket::whereDate('tanggal', $holidayDate)->delete();
+        }
+
+        return $deleted;
     }
 
     /**

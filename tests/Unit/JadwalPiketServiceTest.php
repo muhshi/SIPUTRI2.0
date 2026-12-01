@@ -126,4 +126,64 @@ class JadwalPiketServiceTest extends TestCase
 
         $this->assertCount(0, $saturdaysAndSundays);
     }
+
+    public function test_generate_monthly_rotation_skips_national_holidays_and_cleans_on_overwrite(): void
+    {
+        $officerIds = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $p = PegawaiPst::create([
+                'nama_pegawai' => "Petugas Libur {$i}",
+                'nip' => "1991010120200{$i}300{$i}",
+            ]);
+            $officerIds[] = $p->id;
+        }
+
+        // Seed existing schedule on Jan 1, 2027 (Tahun Baru 2027 Masehi)
+        JadwalPiket::create([
+            'pegawai_pst_id' => $officerIds[0],
+            'tanggal' => '2027-01-01',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+
+        // Generate Januari 2027 with overwrite = true and skipHolidays = true
+        // Januari 2027 has 21 weekdays, minus 2 national holidays (2027-01-01, 2027-01-05) = 19 working days
+        $daysCount = $this->service->generateMonthlyRotation(2027, 1, $officerIds, true, true, true);
+
+        $this->assertSame(19, $daysCount);
+
+        $this->assertSame(0, JadwalPiket::whereDate('tanggal', '2027-01-01')->count());
+        $this->assertSame(0, JadwalPiket::whereDate('tanggal', '2027-01-05')->count());
+        $this->assertSame(4, JadwalPiket::whereDate('tanggal', '2027-01-04')->count());
+    }
+
+    public function test_clear_holiday_schedules_in_month_deletes_only_holiday_dates(): void
+    {
+        $officer = PegawaiPst::create([
+            'nama_pegawai' => 'Petugas Uji Libur',
+            'nip' => '199201012020014001',
+        ]);
+
+        // Holiday date
+        JadwalPiket::create([
+            'pegawai_pst_id' => $officer->id,
+            'tanggal' => '2027-01-01',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+
+        // Normal weekday
+        JadwalPiket::create([
+            'pegawai_pst_id' => $officer->id,
+            'tanggal' => '2027-01-04',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+
+        $deleted = $this->service->clearHolidaySchedulesInMonth(2027, 1, true);
+
+        $this->assertSame(1, $deleted);
+        $this->assertSame(0, JadwalPiket::whereDate('tanggal', '2027-01-01')->count());
+        $this->assertSame(1, JadwalPiket::whereDate('tanggal', '2027-01-04')->count());
+    }
 }

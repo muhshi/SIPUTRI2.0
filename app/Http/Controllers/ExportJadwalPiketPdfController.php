@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\JadwalPiket;
+use App\Services\IndonesianHolidayService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -143,6 +144,7 @@ class ExportJadwalPiketPdfController extends Controller
     {
         $dateString = $date->format('Y-m-d');
         $dayItems = $grouped->get($dateString, collect());
+        $holidayInfo = app(IndonesianHolidayService::class)->getHolidayInfo($date, true);
 
         return [
             'date' => $date,
@@ -152,6 +154,9 @@ class ExportJadwalPiketPdfController extends Controller
             'isCurrentMonth' => $date->month === $targetMonth,
             'isFriday' => $date->dayOfWeek === Carbon::FRIDAY,
             'isWeekend' => $date->isWeekend(),
+            'isHoliday' => $holidayInfo !== null,
+            'holidayName' => $holidayInfo['name'] ?? null,
+            'holidayType' => $holidayInfo['type'] ?? null,
             'pagi_pelayanan' => $dayItems->first(fn ($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pelayanan')?->pegawaiPst?->nama_pegawai,
             'pagi_pengaduan' => $dayItems->first(fn ($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pengaduan/Disabilitas')?->pegawaiPst?->nama_pegawai,
             'siang_pelayanan' => $dayItems->first(fn ($j) => $j->shift === 'Siang' && $j->jenis_piket === 'Pelayanan')?->pegawaiPst?->nama_pegawai,

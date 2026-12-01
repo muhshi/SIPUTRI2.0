@@ -162,11 +162,53 @@ class ExportJadwalPiketPdfTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin);
 
-        Livewire::test(JadwalPiketCalendarWidget::class)
-            ->set('currentMonth', 12)
-            ->set('currentYear', 2026)
+        $component = Livewire::test(JadwalPiketCalendarWidget::class)
+            ->set('currentMonth', 1)
+            ->set('currentYear', 2027);
+
+        $html = $component->html();
+
+        $component
             ->assertSee('Export PDF')
-            ->assertSee('bulan=12')
-            ->assertSee('tahun=2026');
+            ->assertSee('sp-cal-export-btn')
+            ->assertSee('bulan=1')
+            ->assertSee('tahun=2027');
+
+        // Ensure href is NOT double-escaped (&amp;amp;)
+        $this->assertStringNotContainsString('&amp;amp;', $html);
+        $this->assertStringContainsString('bulan=1&amp;tahun=2027', $html);
+    }
+
+    public function test_pdf_contains_khomarudin_signature_and_holiday_labels(): void
+    {
+        $officer = PegawaiPst::create([
+            'nama_pegawai' => 'M. Abdul Muhshi, SST',
+            'nip' => '199302082017011001',
+        ]);
+
+        JadwalPiket::create([
+            'pegawai_pst_id' => $officer->id,
+            'tanggal' => '2027-01-04',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+
+        $controller = new ExportJadwalPiketPdfController();
+        $viewData = $controller->buildViewData(1, 2027);
+
+        $renderedHtml = view('pdf.jadwal-piket', $viewData)->render();
+        $this->assertStringContainsString('Kepala BPS Kabupaten Demak', $renderedHtml);
+        $this->assertStringContainsString('Khomarudin', $renderedHtml);
+        $this->assertStringContainsString('Tahun Baru 2027 Masehi', $renderedHtml);
+        $this->assertStringContainsString('Isra Mikraj Nabi Muhammad SAW 1448 H', $renderedHtml);
+
+        $pdf = Pdf::loadView('pdf.jadwal-piket', $viewData)
+            ->setPaper('a4', 'landscape')
+            ->setOption('isHtml5ParserEnabled', true)
+            ->setOption('defaultFont', 'Helvetica');
+
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->render();
+        $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
     }
 }

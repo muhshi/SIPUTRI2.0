@@ -116,10 +116,54 @@
             background-color: #fef2f2;
         }
 
+        .cal-table td.day-cell.is-holiday {
+            background-color: #fff1f2;
+        }
+
         .day-head {
             width: 100%;
             background-color: #eff6ff;
             border-bottom: 1px solid #dbeafe;
+        }
+
+        .is-holiday .day-head {
+            background-color: #ffe4e6;
+            border-bottom: 1px solid #fecdd3;
+        }
+
+        .is-holiday .day-head td {
+            color: #9f1239;
+        }
+
+        .holiday-tag {
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+            border-radius: 2px;
+            font-size: 5pt;
+            font-weight: bold;
+            padding: 0 3px;
+        }
+
+        .holiday-cell-body {
+            text-align: center;
+            padding: 12px 5px;
+        }
+
+        .holiday-cell-type {
+            font-size: 6pt;
+            font-weight: bold;
+            color: #be123c;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
+        }
+
+        .holiday-cell-name {
+            font-size: 6.2pt;
+            font-weight: bold;
+            color: #881337;
+            line-height: 1.2;
         }
 
         .out-month .day-head {
@@ -314,12 +358,14 @@
             @foreach($weeks as $week)
                 <tr>
                     @foreach($week as $cell)
-                        <td class="day-cell {{ !$cell['isCurrentMonth'] ? 'out-month' : '' }} {{ ($cell['isCurrentMonth'] && $cell['isWeekend']) ? 'is-weekend' : '' }}">
+                        <td class="day-cell {{ !$cell['isCurrentMonth'] ? 'out-month' : '' }} {{ ($cell['isCurrentMonth'] && $cell['isWeekend']) ? 'is-weekend' : '' }} {{ ($cell['isCurrentMonth'] && ($cell['isHoliday'] ?? false)) ? 'is-holiday' : '' }}">
                             <table class="day-head">
                                 <tr>
                                     <td>{{ $cell['dayNumber'] }} {{ $cell['shortMonth'] }}</td>
                                     <td style="text-align: right;">
-                                        @if($cell['isCurrentMonth'] && $cell['isFriday'])
+                                        @if($cell['isCurrentMonth'] && ($cell['isHoliday'] ?? false))
+                                            <span class="holiday-tag">Libur</span>
+                                        @elseif($cell['isCurrentMonth'] && $cell['isFriday'])
                                             <span class="friday-tag">Jumat</span>
                                         @endif
                                     </td>
@@ -328,6 +374,13 @@
 
                             @if(!$cell['isCurrentMonth'])
                                 <div class="out-month-note">&mdash;</div>
+                            @elseif(!$cell['hasAny'] && ($cell['isHoliday'] ?? false))
+                                <div class="holiday-cell-body">
+                                    <div class="holiday-cell-type">
+                                        {{ ($cell['holidayType'] ?? '') === 'cuti_bersama' ? 'Cuti Bersama' : 'Libur Nasional' }}
+                                    </div>
+                                    <div class="holiday-cell-name">{{ $cell['holidayName'] }}</div>
+                                </div>
                             @elseif(!$cell['hasAny'])
                                 <div class="out-month-note" style="color: #94a3b8;">Belum dijadwalkan</div>
                             @else
@@ -416,9 +469,9 @@
             </td>
             <td class="sign-cell">
                 <div>Demak, {{ $printedAt }}</div>
-                <div>Penanggung Jawab PST BPS Kabupaten Demak</div>
+                <div>Kepala BPS Kabupaten Demak</div>
                 <div class="sign-space"></div>
-                <div><strong>( ....................................................... )</strong></div>
+                <div><strong>Khomarudin</strong></div>
             </td>
         </tr>
     </table>
