@@ -22,6 +22,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/queue/panggil/{id}', [QueueController::class, 'panggil'])->name('queue.panggil');
     Route::post('/queue/selesai/{id}', [QueueController::class, 'selesai'])->name('queue.selesai');
     Route::post('/queue/batal/{id}', [QueueController::class, 'batal'])->name('queue.batal');
+    Route::get('/export/jadwal-piket/pdf', \App\Http\Controllers\ExportJadwalPiketPdfController::class)->name('export.jadwal-piket.pdf');
 });
 
 Route::get('/evaluasi', [EvaluasiController::class, 'index'])->name('evaluasi.index');

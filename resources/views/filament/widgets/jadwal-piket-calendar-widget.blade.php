@@ -267,6 +267,18 @@
                 </div>
 
                 <div class="sp-cal-actions">
+                    <!-- Tombol Export PDF 1 Halaman -->
+                    <x-filament::button
+                        tag="a"
+                        href="{{ route('export.jadwal-piket.pdf', ['bulan' => $currentMonth, 'tahun' => $currentYear]) }}"
+                        target="_blank"
+                        color="success"
+                        size="sm"
+                        icon="heroicon-o-document-arrow-down"
+                    >
+                        Export PDF
+                    </x-filament::button>
+
                     <!-- Tombol Generate Rotasi Otomatis -->
                     <x-filament::button
                         wire:click="mountAction('generateRotation')"

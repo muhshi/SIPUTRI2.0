@@ -144,6 +144,14 @@ chmod +x deploy.sh
 
 ## Changelog
 
+### 2026-12-01
+- **Fitur Export PDF Jadwal Petugas PST (1 Halaman A4 Landscape)**:
+  - Menambahkan paket `barryvdh/laravel-dompdf` dan endpoint terproteksi `GET /export/jadwal-piket/pdf` (`ExportJadwalPiketPdfController`) untuk mengunduh/menampilkan jadwal piket bulanan dalam format PDF.
+  - Merancang template PDF khusus 1 halaman penuh A4 Landscape (`resources/views/pdf/jadwal-piket.blade.php`) yang tetap terbaca jelas meski dalam kondisi sebulan penuh (hingga 23 hari kerja / 92 slot tugas dan 25+ petugas), lengkap dengan kop BPS Kabupaten Demak, jam layanan PST (Senin–Kamis & Jumat), badge `PEL`/`PNG` per shift Pagi & Siang, rekap jumlah penugasan petugas, keterangan, dan area tanda tangan.
+  - Menggunakan grid 5 hari kerja (Senin–Jumat) secara otomatis agar tiap kolom lebar dan nama lengkap petugas terbaca utuh, serta otomatis beradaptasi ke grid 7 hari apabila terdapat jadwal di akhir pekan.
+  - Menambahkan tombol **Export PDF** pada toolbar kalender `JadwalPiketCalendarWidget` yang otomatis mengikuti bulan dan tahun yang sedang dipilih.
+  - Menambahkan `redirectGuestsTo` ke `filament.admin.auth.login` di `bootstrap/app.php` agar rute terproteksi `auth` mengarahkan tamu ke halaman login Filament dengan aman.
+
 ### 2026-11-23
 - **Konfigurasi & Integrasi OpenWA Gateway untuk Notifikasi WhatsApp**:
   - Menambahkan konfigurasi layanan OpenWA (`OPENWA_API_URL`, `OPENWA_SESSION_ID`, `OPENWA_API_KEY`) ke dalam `config/services.php`.
