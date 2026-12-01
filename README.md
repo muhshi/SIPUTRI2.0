@@ -151,6 +151,7 @@ chmod +x deploy.sh
   - Menggunakan grid 5 hari kerja (Senin–Jumat) secara otomatis agar tiap kolom lebar dan nama lengkap petugas terbaca utuh, serta otomatis beradaptasi ke grid 7 hari apabila terdapat jadwal di akhir pekan.
   - Menambahkan tombol **Export PDF** pada toolbar kalender `JadwalPiketCalendarWidget` yang otomatis mengikuti bulan dan tahun yang sedang dipilih.
   - Menambahkan `redirectGuestsTo` ke `filament.admin.auth.login` di `bootstrap/app.php` agar rute terproteksi `auth` mengarahkan tamu ke halaman login Filament dengan aman.
+  - Mengunci `config.platform.php` ke `8.3.30` pada `composer.json` dan menyelaraskan `composer.lock` (Symfony `v7.4.x`) agar `composer install` di container production PHP 8.3 berjalan mulus tanpa error versi PHP >=8.4.
 
 ### 2026-11-23
 - **Konfigurasi & Integrasi OpenWA Gateway untuk Notifikasi WhatsApp**:
