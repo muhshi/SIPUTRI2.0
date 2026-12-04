@@ -60,7 +60,8 @@ class ListPresensis extends ListRecords
                 ->label('Buat presensi')
                 ->url('/presensi?mode=manual')
                 ->icon('heroicon-o-plus')
-                ->color('primary'),
+                ->color('primary')
+                ->visible(fn (): bool => auth()->user()?->can('Create:Presensi') ?? false),
         ];
     }
 }
