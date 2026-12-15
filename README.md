@@ -145,6 +145,9 @@ chmod +x deploy.sh
 ## Changelog
 
 ### 2026-12-15
+- **Optimasi Full-Page & Kerapian Layout PDF Jadwal Piket (A4 Landscape)**:
+  - Menambahkan kalkulasi tinggi baris dinamis (`$rowHeightPt`) pada `ExportJadwalPiketPdfController` sehingga grid kalender mengisi proporsional seluruh tinggi halaman A4 Landscape (~95% *full-page*) tanpa area kosong berlebih di bawah namun tetap terkunci **tepat 1 halaman**.
+  - Mempercantik kartu Shift Pagi (aksen biru langit) dan Shift Siang (aksen indigo), pemisahan sel libur/WFH terpusat vertikal, pemisahan daftar rekap penugasan dengan bullet (`•`) berstruktur `table-layout: fixed` agar tidak berdesakan dengan blok tanda tangan **Khomarudin**, serta penyesuaian ukuran tipografi agar nama lengkap bergelar muat rapi 1 baris.
 - **Smart Fair Rotation, Custom Hari Libur/WFH & Drag-and-Drop Jadwal Piket**:
   - **Rotasi Adil Bergantian Peran & Jarak Hari Terjaga** (`JadwalPiketService`): Memperbarui algoritma `generateMonthlyRotation` agar tiap pegawai bergantian peran antar tugas (**Pelayanan ↔ Pengaduan/Disabilitas**), beban shift Pagi/Siang dan total tugas merata, serta memaksimalkan jarak hari antar piket (dengan membaca histori 60 hari sebelumnya).
   - **Manajemen Hari Libur Kustom / WFH / Kegiatan Kantor**:

@@ -125,6 +125,13 @@ class ExportJadwalPiketPdfController extends Controller
             ->sortByDesc('jumlah')
             ->values();
 
+        // Hitung tinggi baris dinamis agar kalender mengisi 1 halaman penuh A4 Landscape secara proporsional
+        $weekCount = max(1, count($weeks));
+        $rekapLinesEstimate = $officerStats->isEmpty() ? 0 : (int) ceil($officerStats->count() / 6);
+        $chromeHeightPt = 114 + ($rekapLinesEstimate * 8.5);
+        $availableGridPt = max(300, 558 - $chromeHeightPt);
+        $rowHeightPt = (int) floor($availableGridPt / $weekCount);
+
         return [
             'bulan' => $bulan,
             'tahun' => $tahun,
@@ -133,6 +140,7 @@ class ExportJadwalPiketPdfController extends Controller
             'dayHeaders' => $dayHeaders,
             'weeks' => $weeks,
             'hasWeekendSchedules' => $hasWeekendSchedules,
+            'rowHeightPt' => $rowHeightPt,
             'totalHariTerjadwal' => $grouped->count(),
             'totalPenugasan' => $jadwals->count(),
             'officerStats' => $officerStats,
