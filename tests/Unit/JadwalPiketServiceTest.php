@@ -186,4 +186,150 @@ class JadwalPiketServiceTest extends TestCase
         $this->assertSame(0, JadwalPiket::whereDate('tanggal', '2027-01-01')->count());
         $this->assertSame(1, JadwalPiket::whereDate('tanggal', '2027-01-04')->count());
     }
+
+    public function test_smart_rotation_alternates_roles_and_maintains_day_spacing(): void
+    {
+        $officerIds = [];
+        for ($i = 1; $i <= 20; $i++) {
+            $p = PegawaiPst::create([
+                'nama_pegawai' => "Petugas Adil {$i}",
+                'nip' => '19930101202001' . str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+            ]);
+            $officerIds[] = $p->id;
+        }
+
+        // Generate Desember 2026
+        $this->service->generateMonthlyRotation(2026, 12, $officerIds, true, true, true);
+
+        $recordsByOfficer = JadwalPiket::whereYear('tanggal', 2026)
+            ->whereMonth('tanggal', 12)
+            ->orderBy('tanggal')
+            ->get()
+            ->groupBy('pegawai_pst_id');
+
+        foreach ($recordsByOfficer as $officerId => $rows) {
+            $prevRole = null;
+            $prevDate = null;
+
+            foreach ($rows as $row) {
+                if ($prevRole !== null) {
+                    $this->assertNotSame(
+                        $prevRole,
+                        $row->jenis_piket,
+                        "Officer {$officerId} repeated role {$prevRole} instead of alternating."
+                    );
+                }
+
+                if ($prevDate !== null) {
+                    $gapDays = $prevDate->diffInDays($row->tanggal);
+                    $this->assertGreaterThanOrEqual(
+                        5,
+                        $gapDays,
+                        "Officer {$officerId} had gap of only {$gapDays} days."
+                    );
+                }
+
+                $prevRole = $row->jenis_piket;
+                $prevDate = $row->tanggal;
+            }
+        }
+    }
+
+    public function test_custom_wfh_holiday_and_mid_month_reshuffle_preserves_past_days(): void
+    {
+        $officerIds = [];
+        for ($i = 1; $i <= 8; $i++) {
+            $p = PegawaiPst::create([
+                'nama_pegawai' => "Petugas WFH {$i}",
+                'nip' => "19940101202001000{$i}",
+            ]);
+            $officerIds[] = $p->id;
+        }
+
+        // Generate awal Desember 2026
+        $this->service->generateMonthlyRotation(2026, 12, $officerIds, true, true, true);
+
+        $beforeWfhSnapshot = JadwalPiket::whereDate('tanggal', '2026-12-15')
+            ->orderBy('id')
+            ->pluck('pegawai_pst_id', 'shift')
+            ->toArray();
+
+        $this->assertSame(4, JadwalPiket::whereDate('tanggal', '2026-12-16')->count());
+
+        // Tambah WFH Sekantor di tengah bulan (2026-12-16)
+        \App\Models\HariLibur::create([
+            'tanggal' => '2026-12-16',
+            'nama_libur' => 'WFH Sekantor',
+            'jenis' => 'wfh',
+        ]);
+
+        $regenDays = $this->service->regenerateFromDate('2026-12-16', $officerIds, true, true);
+        $this->assertGreaterThan(0, $regenDays);
+
+        // Tanggal 16 Des harus kosong
+        $this->assertSame(0, JadwalPiket::whereDate('tanggal', '2026-12-16')->count());
+
+        // Tanggal sebelum 16 Des (misal 15 Des) tidak boleh berubah
+        $afterSnapshot = JadwalPiket::whereDate('tanggal', '2026-12-15')
+            ->orderBy('id')
+            ->pluck('pegawai_pst_id', 'shift')
+            ->toArray();
+        $this->assertSame($beforeWfhSnapshot, $afterSnapshot);
+    }
+
+    public function test_swap_or_move_slot_swaps_and_prevents_same_day_conflict(): void
+    {
+        $officers = [];
+        for ($i = 1; $i <= 4; $i++) {
+            $officers[] = PegawaiPst::create([
+                'nama_pegawai' => "Swap Petugas {$i}",
+                'nip' => "19950101202001000{$i}",
+            ]);
+        }
+
+        $slotA = JadwalPiket::create([
+            'pegawai_pst_id' => $officers[0]->id,
+            'tanggal' => '2026-12-01',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+            'is_notified' => true,
+        ]);
+
+        $slotB = JadwalPiket::create([
+            'pegawai_pst_id' => $officers[1]->id,
+            'tanggal' => '2026-12-02',
+            'shift' => 'Siang',
+            'jenis_piket' => 'Pengaduan/Disabilitas',
+            'is_notified' => true,
+        ]);
+
+        // Tukar A dan B
+        $res = $this->service->swapOrMoveSlot($slotA->id, '2026-12-02', 'siang_pengaduan_id', $slotB->id);
+        $this->assertSame('swapped', $res['action']);
+
+        $slotA->refresh();
+        $slotB->refresh();
+        $this->assertSame($officers[1]->id, $slotA->pegawai_pst_id);
+        $this->assertSame($officers[0]->id, $slotB->pegawai_pst_id);
+        $this->assertFalse($slotA->is_notified);
+        $this->assertFalse($slotB->is_notified);
+
+        // Uji penolakan konflik: officers[1] sudah di 2026-12-01 (slotA), jika slotC punya officers[1] di 2026-12-03,
+        // menukar slotC ke 2026-12-01 dengan slotD (bukan slotA) harus gagal!
+        $slotC = JadwalPiket::create([
+            'pegawai_pst_id' => $officers[1]->id,
+            'tanggal' => '2026-12-03',
+            'shift' => 'Pagi',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+        $slotD = JadwalPiket::create([
+            'pegawai_pst_id' => $officers[2]->id,
+            'tanggal' => '2026-12-01',
+            'shift' => 'Siang',
+            'jenis_piket' => 'Pelayanan',
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->swapOrMoveSlot($slotC->id, '2026-12-01', 'siang_pelayanan_id', $slotD->id);
+    }
 }

@@ -2,22 +2,26 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\HariLibur;
 use App\Models\JadwalPiket;
 use App\Models\PegawaiPst;
 use App\Services\IndonesianHolidayService;
 use App\Services\JadwalPiketService;
-use Filament\Widgets\Widget;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
+use Filament\Widgets\Widget;
 
 class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
 {
@@ -26,7 +30,7 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
 
     protected string $view = 'filament.widgets.jadwal-piket-calendar-widget';
     protected int | string | array $columnSpan = 'full';
-    
+
     protected static bool $isDiscovered = false;
 
     public $currentMonth;
@@ -46,16 +50,49 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
 
     public function nextMonth()
     {
-        $date = Carbon::create($this->currentYear, $this->currentMonth, 1)->addMonth();
+        $date = Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->addMonth();
         $this->currentMonth = $date->month;
         $this->currentYear = $date->year;
     }
 
     public function previousMonth()
     {
-        $date = Carbon::create($this->currentYear, $this->currentMonth, 1)->subMonth();
+        $date = Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->subMonth();
         $this->currentMonth = $date->month;
         $this->currentYear = $date->year;
+    }
+
+    /**
+     * Tukar atau pindahkan slot jadwal piket melalui Drag & Drop di kalender.
+     */
+    public function swapScheduleSlots(
+        int $sourceJadwalId,
+        string $targetDate,
+        string $targetSlotKey,
+        ?int $targetJadwalId = null
+    ): void {
+        try {
+            $result = app(JadwalPiketService::class)->swapOrMoveSlot(
+                $sourceJadwalId,
+                $targetDate,
+                $targetSlotKey,
+                $targetJadwalId
+            );
+
+            if ($result['action'] !== 'noop') {
+                Notification::make()
+                    ->title('Jadwal Diperbarui')
+                    ->body($result['message'])
+                    ->success()
+                    ->send();
+            }
+        } catch (\Throwable $e) {
+            Notification::make()
+                ->title('Gagal Menukar Jadwal')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 
     public function addJadwalAction(): Action
@@ -140,7 +177,7 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
             ->icon('heroicon-o-sparkles')
             ->color('primary')
             ->modalHeading('Generate Rotasi Piket Bulanan')
-            ->modalDescription('Sistem akan menyusun giliran piket (4 orang/hari) secara adil untuk hari kerja (Senin - Jumat) dalam satu bulan.')
+            ->modalDescription('Sistem menyusun giliran piket secara adil: peran bergantian (Pelayanan ↔ Pengaduan), jarak hari antar tugas terjaga, dan hari libur dilewati.')
             ->modalSubmitActionLabel('Generate Jadwal')
             ->form([
                 \Filament\Schemas\Components\Grid::make(2)
@@ -152,12 +189,12 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                                 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
                                 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
                             ])
-                            ->default(fn () => $this->currentMonth)
+                            ->default(fn () => (int) $this->currentMonth)
                             ->required(),
                         Select::make('tahun')
                             ->label('Tahun')
                             ->options(collect(range(2025, 2035))->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                            ->default(fn () => $this->currentYear)
+                            ->default(fn () => (int) $this->currentYear)
                             ->required(),
                     ]),
                 CheckboxList::make('officer_ids')
@@ -168,8 +205,8 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                     ->searchable()
                     ->required(),
                 Toggle::make('skip_holidays')
-                    ->label('Lewati Hari Libur Nasional & Cuti Bersama')
-                    ->helperText('Tanggal libur nasional/cuti bersama (SKB 3 Menteri) tidak akan dijadwalkan piket.')
+                    ->label('Lewati Hari Libur Nasional, Cuti Bersama & WFH/Kegiatan')
+                    ->helperText('Tanggal libur resmi SKB 3 Menteri maupun tanggal WFH/kegiatan kustom tidak akan dijadwalkan.')
                     ->default(true),
                 Toggle::make('overwrite_existing')
                     ->label('Timpa Jadwal yang Sudah Ada pada Bulan Ini?')
@@ -190,7 +227,6 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                         true
                     );
 
-                    // Arahkan kalender langsung ke bulan/tahun yang baru digenerate
                     $this->currentMonth = $targetMonth;
                     $this->currentYear = $targetYear;
 
@@ -209,6 +245,133 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
             });
     }
 
+    public function addCustomHolidayAction(): Action
+    {
+        return Action::make('addCustomHoliday')
+            ->label('Tambah Libur / WFH')
+            ->icon('heroicon-o-calendar-days')
+            ->color('info')
+            ->modalHeading('Tambah Hari Libur / WFH / Kegiatan Kantor')
+            ->modalDescription('Tambahkan tanggal WFH sekantor, kegiatan dinas, atau libur tambahan di luar tanggal merah resmi.')
+            ->modalSubmitActionLabel('Simpan Hari Libur')
+            ->form([
+                \Filament\Schemas\Components\Grid::make(2)
+                    ->schema([
+                        DatePicker::make('tanggal_mulai')
+                            ->label('Tanggal Mulai')
+                            ->default(fn () => Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->format('Y-m-d'))
+                            ->required(),
+                        DatePicker::make('tanggal_selesai')
+                            ->label('Tanggal Selesai (Opsional)')
+                            ->helperText('Kosongkan jika hanya 1 hari.'),
+                    ]),
+                Select::make('jenis')
+                    ->label('Kategori')
+                    ->options(HariLibur::JENIS_OPTIONS)
+                    ->default('wfh')
+                    ->required(),
+                TextInput::make('nama_libur')
+                    ->label('Keterangan / Nama Kegiatan')
+                    ->placeholder('Contoh: WFH Sekantor / Rapat Kerja Daerah')
+                    ->maxLength(120)
+                    ->required(),
+                Radio::make('aksi_jadwal')
+                    ->label('Penanganan Jadwal Piket yang Sudah Ter-generate')
+                    ->options([
+                        'clear_only' => 'Kosongkan jadwal hanya pada tanggal libur/WFH ini (jadwal hari lain tetap)',
+                        'reshuffle_remaining' => 'Kosongkan tanggal ini & susun ulang rotasi sisa bulan dari tanggal ini hingga akhir bulan',
+                        'keep' => 'Tandai libur saja tanpa mengubah jadwal yang sudah ada',
+                    ])
+                    ->default('clear_only')
+                    ->required(),
+            ])
+            ->action(function (array $data) {
+                $start = Carbon::parse($data['tanggal_mulai'])->startOfDay();
+                $end = !empty($data['tanggal_selesai'])
+                    ? Carbon::parse($data['tanggal_selesai'])->startOfDay()
+                    : $start->copy();
+
+                if ($end->lt($start)) {
+                    Notification::make()
+                        ->title('Rentang Tanggal Tidak Valid')
+                        ->body('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.')
+                        ->danger()
+                        ->send();
+                    return;
+                }
+
+                $daysSaved = 0;
+                $dates = [];
+                for ($c = $start->copy(); $c->lte($end); $c->addDay()) {
+                    $ymd = $c->format('Y-m-d');
+                    $dates[] = $ymd;
+                    HariLibur::updateOrCreate(
+                        ['tanggal' => $ymd],
+                        [
+                            'nama_libur' => $data['nama_libur'],
+                            'jenis' => $data['jenis'],
+                        ]
+                    );
+                    $daysSaved++;
+                }
+
+                app(IndonesianHolidayService::class)->flushCache();
+                $service = app(JadwalPiketService::class);
+                $aksi = $data['aksi_jadwal'] ?? 'clear_only';
+                $extraMsg = '';
+
+                if ($aksi === 'clear_only') {
+                    $deleted = 0;
+                    foreach ($dates as $ymd) {
+                        $deleted += JadwalPiket::whereDate('tanggal', $ymd)->delete();
+                    }
+                    $extraMsg = " {$deleted} slot piket pada tanggal tersebut dikosongkan.";
+                } elseif ($aksi === 'reshuffle_remaining') {
+                    // Ambil daftar petugas yang sudah terlibat di bulan tersebut (atau semua petugas jika belum ada)
+                    $existingOfficers = JadwalPiket::whereYear('tanggal', $start->year)
+                        ->whereMonth('tanggal', $start->month)
+                        ->pluck('pegawai_pst_id')
+                        ->unique()
+                        ->values()
+                        ->all();
+
+                    if (count($existingOfficers) < 4) {
+                        $existingOfficers = PegawaiPst::orderBy('id')->pluck('id')->all();
+                    }
+
+                    $daysRegen = $service->regenerateFromDate($start, $existingOfficers, true, true);
+                    $extraMsg = " Sisa {$daysRegen} hari kerja hingga akhir bulan telah dirotasi ulang secara adil.";
+                }
+
+                $this->currentMonth = $start->month;
+                $this->currentYear = $start->year;
+
+                Notification::make()
+                    ->title('Hari Libur / WFH Tersimpan')
+                    ->body("{$daysSaved} hari ditandai sebagai {$data['nama_libur']}.{$extraMsg}")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    public function deleteCustomHolidayAction(): Action
+    {
+        return Action::make('deleteCustomHoliday')
+            ->label('Hapus Penanda Libur')
+            ->requiresConfirmation()
+            ->modalHeading('Hapus Penanda Libur / WFH?')
+            ->modalDescription('Tanggal ini akan kembali menjadi hari kerja biasa di kalender dan PDF.')
+            ->action(function (array $arguments) {
+                HariLibur::find($arguments['id'])?->delete();
+                app(IndonesianHolidayService::class)->flushCache();
+
+                Notification::make()
+                    ->title('Penanda Libur Dihapus')
+                    ->success()
+                    ->send();
+            });
+    }
+
     public function clearHolidaySchedulesAction(): Action
     {
         return Action::make('clearHolidaySchedules')
@@ -216,8 +379,8 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
             ->color('danger')
             ->icon('heroicon-o-trash')
             ->requiresConfirmation()
-            ->modalHeading('Hapus Jadwal pada Hari Libur Nasional?')
-            ->modalDescription(fn () => 'Semua penugasan piket yang jatuh pada tanggal Hari Libur Nasional / Cuti Bersama di bulan ' . Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->locale('id')->translatedFormat('F Y') . ' akan dihapus.')
+            ->modalHeading('Hapus Jadwal pada Hari Libur?')
+            ->modalDescription(fn () => 'Semua penugasan piket yang jatuh pada tanggal Hari Libur Nasional, Cuti Bersama, atau WFH/Kegiatan di bulan ' . Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->locale('id')->translatedFormat('F Y') . ' akan dihapus.')
             ->modalSubmitActionLabel('Ya, Hapus Jadwal Libur')
             ->action(function () {
                 $deleted = app(JadwalPiketService::class)->clearHolidaySchedulesInMonth(
@@ -228,7 +391,7 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
 
                 Notification::make()
                     ->title('Jadwal Hari Libur Dibersihkan')
-                    ->body("{$deleted} slot jadwal pada hari libur nasional/cuti bersama telah dihapus.")
+                    ->body("{$deleted} slot jadwal pada hari libur telah dihapus.")
                     ->success()
                     ->send();
             });
@@ -265,6 +428,7 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
             ->groupBy(fn ($val) => Carbon::parse($val->tanggal)->format('Y-m-d'));
 
         $holidayService = app(IndonesianHolidayService::class);
+        $holidayService->flushCache();
         $days = [];
         $currentDate = $startOfCalendar->copy();
         $holidayScheduleCount = 0;
@@ -280,10 +444,10 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                 $holidayScheduleCount += $hariJadwal->count();
             }
 
-            $pagiPelayanan = $hariJadwal->first(fn($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pelayanan');
-            $pagiPengaduan = $hariJadwal->first(fn($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pengaduan/Disabilitas');
-            $siangPelayanan = $hariJadwal->first(fn($j) => $j->shift === 'Siang' && $j->jenis_piket === 'Pelayanan');
-            $siangPengaduan = $hariJadwal->first(fn($j) => $j->shift === 'Siang' && $j->jenis_piket === 'Pengaduan/Disabilitas');
+            $pagiPelayanan = $hariJadwal->first(fn ($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pelayanan');
+            $pagiPengaduan = $hariJadwal->first(fn ($j) => $j->shift === 'Pagi' && $j->jenis_piket === 'Pengaduan/Disabilitas');
+            $siangPelayanan = $hariJadwal->first(fn ($j) => $j->shift === 'Siang' && $j->jenis_piket === 'Pelayanan');
+            $siangPengaduan = $hariJadwal->first(fn ($j) => $j->shift === 'Siang' && $j->jenis_piket === 'Pengaduan/Disabilitas');
 
             $days[] = [
                 'date' => $currentDate->copy(),
@@ -293,6 +457,8 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                 'isHoliday' => $isHoliday,
                 'holidayName' => $holidayInfo['name'] ?? null,
                 'holidayType' => $holidayInfo['type'] ?? null,
+                'isCustomHoliday' => $holidayInfo['is_custom'] ?? false,
+                'customHolidayId' => $holidayInfo['id'] ?? null,
                 'slots' => [
                     'pagi_pelayanan' => $pagiPelayanan,
                     'pagi_pengaduan' => $pagiPengaduan,

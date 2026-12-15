@@ -66,6 +66,9 @@
             .sp-cal-dot-pengaduan {
                 background-color: #f59e0b;
             }
+            .sp-cal-dot-holiday {
+                background-color: #ef4444;
+            }
             .sp-cal-scroll-area {
                 width: 100%;
                 overflow-x: auto;
@@ -73,7 +76,7 @@
                 padding-bottom: 0.5rem;
             }
             .sp-cal-grid-canvas {
-                min-width: 680px;
+                min-width: 720px;
                 width: 100%;
             }
             .sp-cal-weekdays {
@@ -147,10 +150,18 @@
                 background-color: #fee2e2;
                 border: 1px solid #fecaca;
                 border-radius: 0.25rem;
-                padding: 0.125rem 0.375rem;
+                padding: 0.15rem 0.375rem;
                 margin-bottom: 0.25rem;
                 line-height: 1.2;
-                text-align: center;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 0.25rem;
+            }
+            .sp-cal-holiday-pill-text {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
             .sp-cal-export-btn {
                 display: inline-flex;
@@ -256,6 +267,39 @@
                 align-items: center;
                 justify-content: space-between;
                 line-height: 1.2;
+                cursor: grab;
+                user-select: none;
+                transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.15s ease, outline 0.1s ease;
+            }
+            .sp-cal-badge:active {
+                cursor: grabbing;
+            }
+            .sp-cal-badge.sp-cal-dragging {
+                opacity: 0.45;
+                transform: scale(0.97);
+            }
+            .sp-cal-badge.sp-cal-drop-target {
+                outline: 1px dashed #93c5fd;
+            }
+            .sp-cal-badge.sp-cal-drop-hover {
+                outline: 2px solid #2563eb !important;
+                box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+                transform: scale(1.02);
+            }
+            .sp-cal-empty-dropzone {
+                font-size: 0.625rem;
+                font-weight: 600;
+                padding: 0.2rem 0.35rem;
+                border-radius: 0.25rem;
+                border: 1px dashed #93c5fd;
+                background-color: #eff6ff;
+                color: #1d4ed8;
+                text-align: center;
+                transition: all 0.1s ease;
+            }
+            .sp-cal-empty-dropzone.sp-cal-drop-hover {
+                border: 2px solid #2563eb;
+                background-color: #dbeafe;
             }
             .sp-cal-badge-pelayanan {
                 background-color: #ecfdf5;
@@ -287,9 +331,51 @@
             .sp-cal-delete-action:hover {
                 color: #b91c1c;
             }
+            .sp-cal-drag-banner {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                background-color: #eff6ff;
+                border: 1px solid #bfdbfe;
+                color: #1e40af;
+                border-radius: 0.5rem;
+                padding: 0.4rem 0.75rem;
+                font-size: 0.75rem;
+                font-weight: 600;
+                margin-bottom: 0.75rem;
+            }
         </style>
 
-        <div class="sp-cal-wrapper">
+        <div
+            class="sp-cal-wrapper"
+            x-data="{
+                dragging: false,
+                sourceId: null,
+                sourceName: '',
+                hoverKey: null,
+                startDrag(id, name, evt) {
+                    this.dragging = true;
+                    this.sourceId = id;
+                    this.sourceName = name;
+                    if (evt.dataTransfer) {
+                        evt.dataTransfer.effectAllowed = 'move';
+                        evt.dataTransfer.setData('text/plain', String(id));
+                    }
+                },
+                endDrag() {
+                    this.dragging = false;
+                    this.sourceId = null;
+                    this.sourceName = '';
+                    this.hoverKey = null;
+                },
+                dropOnSlot(dateStr, slotKey, targetId) {
+                    const sId = this.sourceId;
+                    this.endDrag();
+                    if (!sId || (targetId && sId === targetId)) return;
+                    $wire.swapScheduleSlots(sId, dateStr, slotKey, targetId);
+                }
+            }"
+        >
             <!-- Header Navigasi & Aksi -->
             <div class="sp-cal-header">
                 <div class="sp-cal-selects">
@@ -317,6 +403,16 @@
                         <x-filament::icon icon="heroicon-o-document-arrow-down" style="width: 16px; height: 16px; color: #ffffff;" />
                         <span>Export PDF</span>
                     </a>
+
+                    <!-- Tombol Tambah Libur / WFH -->
+                    <x-filament::button
+                        wire:click="mountAction('addCustomHoliday')"
+                        color="info"
+                        size="sm"
+                        icon="heroicon-o-calendar-days"
+                    >
+                        Tambah Libur / WFH
+                    </x-filament::button>
 
                     @if(($holidayScheduleCount ?? 0) > 0)
                         <x-filament::button
@@ -364,10 +460,16 @@
                 <div class="sp-cal-legend-items">
                     <span><span class="sp-cal-dot sp-cal-dot-pelayanan"></span> Pelayanan (Pagi/Siang)</span>
                     <span><span class="sp-cal-dot sp-cal-dot-pengaduan"></span> Pengaduan/Disabilitas (Pagi/Siang)</span>
+                    <span><span class="sp-cal-dot sp-cal-dot-holiday"></span> Libur / WFH / Kegiatan</span>
                 </div>
                 <div>
-                    <span style="color: #2563eb; font-weight: 600;">Klik pada tanggal / tombol edit untuk mengatur 4 slot harian</span>
+                    <span style="color: #2563eb; font-weight: 600;">Tarik nama petugas (Drag &amp; Drop) untuk tukar jadwal &bull; Klik ikon pensil untuk atur manual</span>
                 </div>
+            </div>
+
+            <!-- Banner indikator saat drag berlangsung -->
+            <div x-show="dragging" x-cloak class="sp-cal-drag-banner">
+                <span>Memindahkan / menukar jadwal: <strong x-text="sourceName"></strong> &mdash; lepaskan pada kotak petugas lain atau slot kosong.</span>
             </div>
 
             <!-- Area Scroll Horizontal untuk Mobile/Tablet -->
@@ -391,6 +493,8 @@
                                 $isWeekend = $day['isWeekend'];
                                 $isHoliday = $day['isHoliday'] ?? false;
                                 $holidayName = $day['holidayName'] ?? null;
+                                $isCustomHoliday = $day['isCustomHoliday'] ?? false;
+                                $customHolidayId = $day['customHolidayId'] ?? null;
                                 $isCurrentMonth = $day['isCurrentMonth'];
                                 $slots = $day['slots'];
                             @endphp
@@ -416,14 +520,24 @@
 
                                 @if($isCurrentMonth && $isHoliday && $holidayName)
                                     <div class="sp-cal-holiday-pill" title="{{ $holidayName }}">
-                                        {{ $holidayName }}
+                                        <span class="sp-cal-holiday-pill-text">{{ $holidayName }}</span>
+                                        @if($isCustomHoliday && $customHolidayId)
+                                            <button
+                                                type="button"
+                                                wire:click="mountAction('deleteCustomHoliday', { id: {{ $customHolidayId }} })"
+                                                class="sp-cal-delete-action"
+                                                title="Hapus penanda libur/WFH ini"
+                                            >&times;</button>
+                                        @endif
                                     </div>
                                 @endif
 
                                 <!-- Slot Kontainer -->
                                 <div class="sp-cal-slots-wrapper">
                                     @if($day['filledCount'] === 0 && $isHoliday)
-                                        <div class="sp-cal-holiday-state" style="color: #b91c1c; font-weight: 600;">Libur Nasional</div>
+                                        <div class="sp-cal-holiday-state" style="color: #b91c1c; font-weight: 600;">
+                                            {{ ($day['holidayType'] ?? '') === 'wfh' ? 'WFH / Libur Piket' : (($day['holidayType'] ?? '') === 'kegiatan' ? 'Kegiatan Kantor' : 'Libur Nasional') }}
+                                        </div>
                                     @elseif($day['filledCount'] === 0 && !$isWeekend && $isEditMode)
                                         <button
                                             type="button"
@@ -442,25 +556,43 @@
                                                 <span>☀️ Pagi</span>
                                             </div>
                                             <div class="sp-cal-slot-row">
-                                                <!-- Pelayanan Pagi -->
-                                                @if($slots['pagi_pelayanan'])
-                                                    <div class="sp-cal-badge sp-cal-badge-pelayanan" title="Pelayanan Pagi: {{ $slots['pagi_pelayanan']->pegawaiPst->nama_pegawai ?? '-' }}">
-                                                        <span class="sp-cal-badge-name">{{ $slots['pagi_pelayanan']->pegawaiPst->nama_pegawai ?? '-' }}</span>
-                                                        @if($isEditMode)
-                                                            <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slots['pagi_pelayanan']->id }} })" class="sp-cal-delete-action">&times;</button>
-                                                        @endif
-                                                    </div>
-                                                @endif
-
-                                                <!-- Pengaduan Pagi -->
-                                                @if($slots['pagi_pengaduan'])
-                                                    <div class="sp-cal-badge sp-cal-badge-pengaduan" title="Pengaduan Pagi: {{ $slots['pagi_pengaduan']->pegawaiPst->nama_pegawai ?? '-' }}">
-                                                        <span class="sp-cal-badge-name">{{ $slots['pagi_pengaduan']->pegawaiPst->nama_pegawai ?? '-' }}</span>
-                                                        @if($isEditMode)
-                                                            <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slots['pagi_pengaduan']->id }} })" class="sp-cal-delete-action">&times;</button>
-                                                        @endif
-                                                    </div>
-                                                @endif
+                                                @foreach(['pagi_pelayanan_id' => ['key' => 'pagi_pelayanan', 'cls' => 'sp-cal-badge-pelayanan', 'label' => 'Pel'], 'pagi_pengaduan_id' => ['key' => 'pagi_pengaduan', 'cls' => 'sp-cal-badge-pengaduan', 'label' => 'Png']] as $slotKey => $meta)
+                                                    @php $slotRecord = $slots[$meta['key']] ?? null; @endphp
+                                                    @if($slotRecord)
+                                                        <div
+                                                            draggable="true"
+                                                            x-on:dragstart="startDrag({{ $slotRecord->id }}, @js($slotRecord->pegawaiPst->nama_pegawai ?? 'Petugas'), $event)"
+                                                            x-on:dragend="endDrag()"
+                                                            x-on:dragover.prevent="if (sourceId && sourceId !== {{ $slotRecord->id }}) hoverKey = '{{ $day['dateString'] }}-{{ $slotKey }}'"
+                                                            x-on:dragleave="if (hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}') hoverKey = null"
+                                                            x-on:drop.prevent="dropOnSlot('{{ $day['dateString'] }}', '{{ $slotKey }}', {{ $slotRecord->id }})"
+                                                            :class="{
+                                                                'sp-cal-dragging': sourceId === {{ $slotRecord->id }},
+                                                                'sp-cal-drop-target': dragging && sourceId !== {{ $slotRecord->id }},
+                                                                'sp-cal-drop-hover': hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}'
+                                                            }"
+                                                            class="sp-cal-badge {{ $meta['cls'] }}"
+                                                            title="Tarik untuk tukar jadwal | {{ $slotRecord->pegawaiPst->nama_pegawai ?? '-' }}"
+                                                        >
+                                                            <span class="sp-cal-badge-name">{{ $slotRecord->pegawaiPst->nama_pegawai ?? '-' }}</span>
+                                                            @if($isEditMode)
+                                                                <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slotRecord->id }} })" class="sp-cal-delete-action">&times;</button>
+                                                            @endif
+                                                        </div>
+                                                    @elseif(!$isWeekend && !$isHoliday)
+                                                        <div
+                                                            x-show="dragging"
+                                                            x-cloak
+                                                            x-on:dragover.prevent="hoverKey = '{{ $day['dateString'] }}-{{ $slotKey }}'"
+                                                            x-on:dragleave="if (hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}') hoverKey = null"
+                                                            x-on:drop.prevent="dropOnSlot('{{ $day['dateString'] }}', '{{ $slotKey }}', null)"
+                                                            :class="{ 'sp-cal-drop-hover': hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}' }"
+                                                            class="sp-cal-empty-dropzone"
+                                                        >
+                                                            + Tarik ({{ $meta['label'] }})
+                                                        </div>
+                                                    @endif
+                                                @endforeach
                                             </div>
                                         </div>
 
@@ -470,25 +602,43 @@
                                                 <span>🌤️ Siang</span>
                                             </div>
                                             <div class="sp-cal-slot-row">
-                                                <!-- Pelayanan Siang -->
-                                                @if($slots['siang_pelayanan'])
-                                                    <div class="sp-cal-badge sp-cal-badge-pelayanan" title="Pelayanan Siang: {{ $slots['siang_pelayanan']->pegawaiPst->nama_pegawai ?? '-' }}">
-                                                        <span class="sp-cal-badge-name">{{ $slots['siang_pelayanan']->pegawaiPst->nama_pegawai ?? '-' }}</span>
-                                                        @if($isEditMode)
-                                                            <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slots['siang_pelayanan']->id }} })" class="sp-cal-delete-action">&times;</button>
-                                                        @endif
-                                                    </div>
-                                                @endif
-
-                                                <!-- Pengaduan Siang -->
-                                                @if($slots['siang_pengaduan'])
-                                                    <div class="sp-cal-badge sp-cal-badge-pengaduan" title="Pengaduan Siang: {{ $slots['siang_pengaduan']->pegawaiPst->nama_pegawai ?? '-' }}">
-                                                        <span class="sp-cal-badge-name">{{ $slots['siang_pengaduan']->pegawaiPst->nama_pegawai ?? '-' }}</span>
-                                                        @if($isEditMode)
-                                                            <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slots['siang_pengaduan']->id }} })" class="sp-cal-delete-action">&times;</button>
-                                                        @endif
-                                                    </div>
-                                                @endif
+                                                @foreach(['siang_pelayanan_id' => ['key' => 'siang_pelayanan', 'cls' => 'sp-cal-badge-pelayanan', 'label' => 'Pel'], 'siang_pengaduan_id' => ['key' => 'siang_pengaduan', 'cls' => 'sp-cal-badge-pengaduan', 'label' => 'Png']] as $slotKey => $meta)
+                                                    @php $slotRecord = $slots[$meta['key']] ?? null; @endphp
+                                                    @if($slotRecord)
+                                                        <div
+                                                            draggable="true"
+                                                            x-on:dragstart="startDrag({{ $slotRecord->id }}, @js($slotRecord->pegawaiPst->nama_pegawai ?? 'Petugas'), $event)"
+                                                            x-on:dragend="endDrag()"
+                                                            x-on:dragover.prevent="if (sourceId && sourceId !== {{ $slotRecord->id }}) hoverKey = '{{ $day['dateString'] }}-{{ $slotKey }}'"
+                                                            x-on:dragleave="if (hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}') hoverKey = null"
+                                                            x-on:drop.prevent="dropOnSlot('{{ $day['dateString'] }}', '{{ $slotKey }}', {{ $slotRecord->id }})"
+                                                            :class="{
+                                                                'sp-cal-dragging': sourceId === {{ $slotRecord->id }},
+                                                                'sp-cal-drop-target': dragging && sourceId !== {{ $slotRecord->id }},
+                                                                'sp-cal-drop-hover': hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}'
+                                                            }"
+                                                            class="sp-cal-badge {{ $meta['cls'] }}"
+                                                            title="Tarik untuk tukar jadwal | {{ $slotRecord->pegawaiPst->nama_pegawai ?? '-' }}"
+                                                        >
+                                                            <span class="sp-cal-badge-name">{{ $slotRecord->pegawaiPst->nama_pegawai ?? '-' }}</span>
+                                                            @if($isEditMode)
+                                                                <button type="button" wire:click="mountAction('deleteJadwal', { id: {{ $slotRecord->id }} })" class="sp-cal-delete-action">&times;</button>
+                                                            @endif
+                                                        </div>
+                                                    @elseif(!$isWeekend && !$isHoliday)
+                                                        <div
+                                                            x-show="dragging"
+                                                            x-cloak
+                                                            x-on:dragover.prevent="hoverKey = '{{ $day['dateString'] }}-{{ $slotKey }}'"
+                                                            x-on:dragleave="if (hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}') hoverKey = null"
+                                                            x-on:drop.prevent="dropOnSlot('{{ $day['dateString'] }}', '{{ $slotKey }}', null)"
+                                                            :class="{ 'sp-cal-drop-hover': hoverKey === '{{ $day['dateString'] }}-{{ $slotKey }}' }"
+                                                            class="sp-cal-empty-dropzone"
+                                                        >
+                                                            + Tarik ({{ $meta['label'] }})
+                                                        </div>
+                                                    @endif
+                                                @endforeach
                                             </div>
                                         </div>
                                     @endif

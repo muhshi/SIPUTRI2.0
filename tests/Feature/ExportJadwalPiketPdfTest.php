@@ -211,4 +211,29 @@ class ExportJadwalPiketPdfTest extends TestCase
         $dompdf->render();
         $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
     }
+
+    public function test_pdf_renders_custom_wfh_holiday_label_on_one_page(): void
+    {
+        \App\Models\HariLibur::create([
+            'tanggal' => '2026-12-16',
+            'nama_libur' => 'WFH Sekantor Uji Coba',
+            'jenis' => 'wfh',
+        ]);
+
+        $controller = new ExportJadwalPiketPdfController();
+        $viewData = $controller->buildViewData(12, 2026);
+        $html = view('pdf.jadwal-piket', $viewData)->render();
+
+        $this->assertStringContainsString('WFH Sekantor', $html);
+        $this->assertStringContainsString('WFH Sekantor Uji Coba', $html);
+
+        $pdf = Pdf::loadView('pdf.jadwal-piket', $viewData)
+            ->setPaper('a4', 'landscape')
+            ->setOption('isHtml5ParserEnabled', true)
+            ->setOption('defaultFont', 'Helvetica');
+
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->render();
+        $this->assertSame(1, $dompdf->getCanvas()->get_page_count());
+    }
 }

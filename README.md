@@ -144,6 +144,15 @@ chmod +x deploy.sh
 
 ## Changelog
 
+### 2026-12-15
+- **Smart Fair Rotation, Custom Hari Libur/WFH & Drag-and-Drop Jadwal Piket**:
+  - **Rotasi Adil Bergantian Peran & Jarak Hari Terjaga** (`JadwalPiketService`): Memperbarui algoritma `generateMonthlyRotation` agar tiap pegawai bergantian peran antar tugas (**Pelayanan ↔ Pengaduan/Disabilitas**), beban shift Pagi/Siang dan total tugas merata, serta memaksimalkan jarak hari antar piket (dengan membaca histori 60 hari sebelumnya).
+  - **Manajemen Hari Libur Kustom / WFH / Kegiatan Kantor**:
+    - Menambahkan tabel `hari_liburs`, model `HariLibur`, dan integrasi di `IndonesianHolidayService` (mendukung rentang tanggal, kategori WFH Sekantor, Kegiatan Kantor, Cuti Bersama, maupun Libur Tambahan).
+    - Menambahkan tombol **Tambah Libur / WFH** pada kalender piket beserta opsi penanganan jadwal yang sudah ter-generate di tengah bulan: kosongkan hanya pada tanggal WFH tersebut atau **susun ulang rotasi sisa bulan** mulai tanggal WFH hingga akhir bulan tanpa mengubah jadwal sebelumnya (`regenerateFromDate`).
+    - Penandaan otomatis di kalender web (dengan tombol hapus cepat `×` untuk libur kustom) dan di PDF Export (`WFH Sekantor` / `Kegiatan Kantor`).
+  - **Drag & Drop Tukar Jadwal di Kalender**: Menambahkan interaksi *drag-and-drop* langsung pada kartu kalender `JadwalPiketCalendarWidget` (`swapScheduleSlots` + `swapOrMoveSlot`) untuk menukar posisi antar dua petugas atau memindahkan petugas ke slot kosong secara aman dengan validasi anti-duplikasi harian.
+
 ### 2026-12-01
 - **Fix Tombol Export PDF, Penandaan & Skip Hari Libur Nasional, serta TTD Kepala BPS**:
   - Memperbaiki tombol **Export PDF** pada `JadwalPiketCalendarWidget` agar menggunakan link `<a>` native dengan `wire:key` dinamis dan styling emerald solid (`.sp-cal-export-btn`) sehingga terhindar dari double-escape URL (`&amp;amp;`) maupun tampilan seolah *disabled* setelah generate atau perpindahan bulan.

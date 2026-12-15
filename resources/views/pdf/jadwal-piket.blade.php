@@ -377,7 +377,15 @@
                             @elseif(!$cell['hasAny'] && ($cell['isHoliday'] ?? false))
                                 <div class="holiday-cell-body">
                                     <div class="holiday-cell-type">
-                                        {{ ($cell['holidayType'] ?? '') === 'cuti_bersama' ? 'Cuti Bersama' : 'Libur Nasional' }}
+                                        {{
+                                            match ($cell['holidayType'] ?? '') {
+                                                'cuti_bersama' => 'Cuti Bersama',
+                                                'wfh' => 'WFH Sekantor',
+                                                'kegiatan' => 'Kegiatan Kantor',
+                                                'lainnya' => 'Libur Kantor',
+                                                default => 'Libur Nasional',
+                                            }
+                                        }}
                                     </div>
                                     <div class="holiday-cell-name">{{ $cell['holidayName'] }}</div>
                                 </div>
