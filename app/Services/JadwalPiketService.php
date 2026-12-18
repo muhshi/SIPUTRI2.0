@@ -460,10 +460,12 @@ class JadwalPiketService
                 $source->update([
                     'pegawai_pst_id' => $target->pegawai_pst_id,
                     'is_notified' => false,
+                    'is_end_notified' => false,
                 ]);
                 $target->update([
                     'pegawai_pst_id' => $tmpOfficerId,
                     'is_notified' => false,
+                    'is_end_notified' => false,
                 ]);
 
                 return [
@@ -490,6 +492,7 @@ class JadwalPiketService
                 'shift' => $targetConfig['shift'],
                 'jenis_piket' => $targetConfig['jenis_piket'],
                 'is_notified' => false,
+                'is_end_notified' => false,
             ]);
 
             return [

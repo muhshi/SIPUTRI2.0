@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\JadwalPiket;
 use App\Models\PegawaiPst;
+use App\Models\Presensi;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -14,7 +15,7 @@ class PiketNotificationService
     ) {}
 
     /**
-     * Susun teks pengingat harian untuk 1 slot jadwal piket.
+     * Susun teks pengingat mulai bertugas & presensi masuk untuk 1 slot jadwal piket.
      */
     public function buildDailyMessage(JadwalPiket $jadwal): string
     {
@@ -24,11 +25,32 @@ class PiketNotificationService
         $jam = OpenWaService::shiftHours($jadwal->shift, $date);
 
         $pesan = "Halo *{$pegawai?->nama_pegawai}*,\n\n";
-        $pesan .= "Ini adalah pengingat otomatis dari *SIPUTRI 2.0* bahwa hari ini (*{$tanggalLabel}*) Anda bertugas sebagai Petugas Piket Pelayanan Statistik Terpadu (PST) BPS Kabupaten Demak.\n\n";
+        $pesan .= "Pengingat dari *SIPUTRI 2.0*: hari ini (*{$tanggalLabel}*) Anda terjadwal menjadi petugas pelayanan di PST BPS Kabupaten Demak.\n\n";
         $pesan .= "Rincian Tugas:\n";
         $pesan .= "• Tugas: *Piket {$jadwal->jenis_piket}*\n";
         $pesan .= "• Shift: *{$jadwal->shift} ({$jam})*\n\n";
-        $pesan .= "Mohon laksanakan tugas dengan baik. Terima kasih!";
+        $pesan .= "Mohon jangan lupa melakukan *presensi masuk* melalui:\n";
+        $pesan .= "https://siputri.bpsdemak.com\n\n";
+        $pesan .= "Selamat bertugas dan terima kasih!";
+
+        return $pesan;
+    }
+
+    /**
+     * Susun teks pengingat selesai pelayanan & presensi pulang/selesai.
+     */
+    public function buildEndOfShiftMessage(JadwalPiket $jadwal): string
+    {
+        $pegawai = $jadwal->pegawaiPst;
+        $date = Carbon::parse($jadwal->tanggal)->locale('id');
+        $tanggalLabel = $date->translatedFormat('l, d F Y');
+        $jam = OpenWaService::shiftHours($jadwal->shift, $date);
+
+        $pesan = "Halo *{$pegawai?->nama_pegawai}*,\n\n";
+        $pesan .= "Waktu piket pelayanan Anda hari ini (*{$tanggalLabel}*) untuk *Shift {$jadwal->shift} ({$jam})* — *Piket {$jadwal->jenis_piket}* telah selesai.\n\n";
+        $pesan .= "Mohon jangan lupa melakukan *presensi selesai pelayanan* di:\n";
+        $pesan .= "https://siputri.bpsdemak.com\n\n";
+        $pesan .= "Terima kasih atas pelayanannya hari ini!";
 
         return $pesan;
     }
@@ -61,7 +83,7 @@ class PiketNotificationService
 
         $total = $sorted->count();
         $pesan .= "\nTotal penugasan bulan ini: *{$total} kali*\n";
-        $pesan .= "Mohon dicatat dan dilaksanakan sesuai jadwal. Jika berhalangan, silakan berkoordinasi dengan petugas lain untuk penukaran jadwal. Terima kasih!\n\n";
+        $pesan .= "Mohon dicatat dan dilaksanakan sesuai jadwal. Saat hari bertugas, jangan lupa melakukan *presensi masuk* dan *presensi selesai pelayanan* melalui https://siputri.bpsdemak.com. Jika berhalangan, silakan berkoordinasi dengan petugas lain untuk penukaran jadwal. Terima kasih!\n\n";
         $pesan .= "_Pesan otomatis dari SIPUTRI 2.0_";
 
         return $pesan;
@@ -127,8 +149,11 @@ class PiketNotificationService
     /**
      * Kirim notifikasi pengingat harian untuk tanggal tertentu (default hari ini).
      *
+     * @param  string  $type  'start' (awal tugas & presensi masuk) atau 'end' (selesai pelayanan & presensi selesai)
+     *
      * @return array{
      *     date: string,
+     *     type: string,
      *     total: int,
      *     sent: int,
      *     skipped: int,
@@ -136,13 +161,18 @@ class PiketNotificationService
      *     details: array<int, array<string, mixed>>
      * }
      */
-    public function sendDailyReminders(?Carbon $date = null, bool $dryRun = false, ?string $shift = null): array
+    public function sendDailyReminders(?Carbon $date = null, bool $dryRun = false, ?string $shift = null, string $type = 'start'): array
     {
+        if (!in_array($type, ['start', 'end'], true)) {
+            throw new \InvalidArgumentException("Tipe notifikasi harus 'start' atau 'end'.");
+        }
+
         $targetDate = ($date ?? Carbon::today())->toDateString();
+        $notifiedColumn = $type === 'end' ? 'is_end_notified' : 'is_notified';
 
         $query = JadwalPiket::with('pegawaiPst')
             ->whereDate('tanggal', $targetDate)
-            ->where('is_notified', false)
+            ->where($notifiedColumn, false)
             ->orderBy('shift');
 
         if ($shift !== null && $shift !== '') {
@@ -171,7 +201,30 @@ class PiketNotificationService
                 continue;
             }
 
-            $message = $this->buildDailyMessage($jadwal);
+            if ($type === 'end') {
+                $alreadyCheckedOut = Presensi::where('pegawai_id', $pegawai->id)
+                    ->whereDate('tanggal', $targetDate)
+                    ->whereNotNull('jam_selesai')
+                    ->exists();
+
+                if ($alreadyCheckedOut) {
+                    if (!$dryRun) {
+                        $jadwal->update(['is_end_notified' => true]);
+                    }
+                    $skipped++;
+                    $details[] = [
+                        'jadwal_id' => $jadwal->id,
+                        'nama' => $nama,
+                        'status' => 'skipped',
+                        'reason' => 'Sudah melakukan presensi selesai pelayanan',
+                    ];
+                    continue;
+                }
+            }
+
+            $message = $type === 'end'
+                ? $this->buildEndOfShiftMessage($jadwal)
+                : $this->buildDailyMessage($jadwal);
 
             if ($dryRun) {
                 $sent++;
@@ -188,7 +241,7 @@ class PiketNotificationService
             $result = $this->openWa->sendText((string) $pegawai->no_hp, $message);
 
             if ($result['success']) {
-                $jadwal->update(['is_notified' => true]);
+                $jadwal->update([$notifiedColumn => true]);
                 $sent++;
                 $details[] = [
                     'jadwal_id' => $jadwal->id,
@@ -210,6 +263,7 @@ class PiketNotificationService
 
         return [
             'date' => $targetDate,
+            'type' => $type,
             'total' => $jadwals->count(),
             'sent' => $sent,
             'skipped' => $skipped,

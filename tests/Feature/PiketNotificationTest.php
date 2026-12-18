@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Widgets\JadwalPiketCalendarWidget;
 use App\Models\JadwalPiket;
 use App\Models\PegawaiPst;
+use App\Models\Presensi;
 use App\Models\User;
 use App\Services\OpenWaService;
 use App\Services\PiketNotificationService;
@@ -89,7 +90,9 @@ class PiketNotificationTest extends TestCase
             return $request->url() === 'http://openwa.test/api/sessions/wa-dspot-pst/messages/send-text'
                 && $request->header('X-API-Key')[0] === 'test-key'
                 && $request['chatId'] === '6281234567890@c.us'
-                && str_contains($request['text'], '08.00 - 11.30 WIB');
+                && str_contains($request['text'], '08.00 - 11.30 WIB')
+                && str_contains($request['text'], 'https://siputri.bpsdemak.com')
+                && str_contains($request['text'], 'presensi masuk');
         });
     }
 
@@ -233,5 +236,72 @@ class PiketNotificationTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $r) => $r['chatId'] === '6281211112222@c.us');
+    }
+
+    public function test_end_of_shift_reminder_skips_checked_out_and_reminds_pending(): void
+    {
+        Http::fake([
+            'http://openwa.test/api/sessions/wa-dspot-pst/messages/send-text' => Http::response(['messageId' => 'msg-5'], 201),
+        ]);
+
+        $pendingOfficer = PegawaiPst::create([
+            'nama_pegawai' => 'Belum Presensi Selesai',
+            'nip' => '199401012020011001',
+            'no_hp' => '081255556666',
+        ]);
+        $doneOfficer = PegawaiPst::create([
+            'nama_pegawai' => 'Sudah Presensi Selesai',
+            'nip' => '199401012020011002',
+            'no_hp' => '081277778888',
+        ]);
+
+        $jPending = JadwalPiket::create([
+            'pegawai_pst_id' => $pendingOfficer->id,
+            'tanggal' => '2027-01-07',
+            'jenis_piket' => 'Pelayanan',
+            'shift' => 'Pagi',
+            'is_notified' => true,
+            'is_end_notified' => false,
+        ]);
+        $jDone = JadwalPiket::create([
+            'pegawai_pst_id' => $doneOfficer->id,
+            'tanggal' => '2027-01-07',
+            'jenis_piket' => 'Pengaduan/Disabilitas',
+            'shift' => 'Pagi',
+            'is_notified' => true,
+            'is_end_notified' => false,
+        ]);
+
+        // Pending baru absen masuk (jam_selesai masih null), Done sudah absen selesai
+        Presensi::create([
+            'pegawai_id' => $pendingOfficer->id,
+            'tanggal' => '2027-01-07',
+            'jam_masuk' => '08:02:00',
+            'jam_selesai' => null,
+            'status' => 'Hadir',
+        ]);
+        Presensi::create([
+            'pegawai_id' => $doneOfficer->id,
+            'tanggal' => '2027-01-07',
+            'jam_masuk' => '08:00:00',
+            'jam_selesai' => '11:31:00',
+            'status' => 'Selesai',
+        ]);
+
+        $this->artisan('piket:notify', [
+            '--date' => '2027-01-07',
+            '--shift' => 'Pagi',
+            '--type' => 'end',
+        ])->assertExitCode(0);
+
+        $this->assertTrue($jPending->fresh()->is_end_notified);
+        $this->assertTrue($jDone->fresh()->is_end_notified);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (Request $r) {
+            return $r['chatId'] === '6281255556666@c.us'
+                && str_contains($r['text'], 'presensi selesai pelayanan')
+                && str_contains($r['text'], 'https://siputri.bpsdemak.com');
+        });
     }
 }
