@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('piket:notify {--date= : Tanggal target YYYY-MM-DD (default hari ini)} {--dry-run : Simulasi tanpa mengirim pesan WA}')]
+#[Signature('piket:notify {--date= : Tanggal target YYYY-MM-DD (default hari ini)} {--shift= : Filter shift (Pagi atau Siang)} {--dry-run : Simulasi tanpa mengirim pesan WA}')]
 #[Description('Kirim notifikasi WA jadwal piket harian')]
 class SendPiketNotification extends Command
 {
@@ -16,14 +16,22 @@ class SendPiketNotification extends Command
     {
         $dateOption = $this->option('date');
         $targetDate = $dateOption ? Carbon::parse((string) $dateOption) : Carbon::today();
+        $shift = $this->option('shift') ? ucfirst(strtolower(trim((string) $this->option('shift')))) : null;
         $dryRun = (bool) $this->option('dry-run');
 
-        $this->info("Mengecek jadwal piket untuk tanggal {$targetDate->toDateString()}" . ($dryRun ? ' [DRY RUN]' : '') . '...');
+        if ($shift !== null && !in_array($shift, ['Pagi', 'Siang'], true)) {
+            $this->error('Parameter --shift harus bernilai Pagi atau Siang.');
 
-        $result = $notificationService->sendDailyReminders($targetDate, $dryRun);
+            return self::INVALID;
+        }
+
+        $shiftInfo = $shift ? " (Shift {$shift})" : '';
+        $this->info("Mengecek jadwal piket untuk tanggal {$targetDate->toDateString()}{$shiftInfo}" . ($dryRun ? ' [DRY RUN]' : '') . '...');
+
+        $result = $notificationService->sendDailyReminders($targetDate, $dryRun, $shift);
 
         if ($result['total'] === 0) {
-            $this->info('Tidak ada jadwal piket yang belum dinotifikasi untuk tanggal tersebut.');
+            $this->info('Tidak ada jadwal piket yang belum dinotifikasi untuk target tersebut.');
 
             return self::SUCCESS;
         }

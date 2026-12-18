@@ -136,15 +136,20 @@ class PiketNotificationService
      *     details: array<int, array<string, mixed>>
      * }
      */
-    public function sendDailyReminders(?Carbon $date = null, bool $dryRun = false): array
+    public function sendDailyReminders(?Carbon $date = null, bool $dryRun = false, ?string $shift = null): array
     {
         $targetDate = ($date ?? Carbon::today())->toDateString();
 
-        $jadwals = JadwalPiket::with('pegawaiPst')
+        $query = JadwalPiket::with('pegawaiPst')
             ->whereDate('tanggal', $targetDate)
             ->where('is_notified', false)
-            ->orderBy('shift')
-            ->get();
+            ->orderBy('shift');
+
+        if ($shift !== null && $shift !== '') {
+            $query->where('shift', $shift);
+        }
+
+        $jadwals = $query->get();
 
         $sent = 0;
         $skipped = 0;

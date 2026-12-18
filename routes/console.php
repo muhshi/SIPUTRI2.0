@@ -2,9 +2,11 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-\Illuminate\Support\Facades\Schedule::command('piket:notify')->dailyAt('06:00');
+Schedule::command('piket:notify --shift=Pagi')->dailyAt('07:30');
+Schedule::command('piket:notify --shift=Siang')->dailyAt('13:00');

@@ -190,4 +190,48 @@ class PiketNotificationTest extends TestCase
                 && str_contains($request['text'], 'Ahmad Test');
         });
     }
+
+    public function test_daily_command_can_filter_by_shift(): void
+    {
+        Http::fake([
+            'http://openwa.test/api/sessions/wa-dspot-pst/messages/send-text' => Http::response(['messageId' => 'msg-4'], 201),
+        ]);
+
+        $pagiOfficer = PegawaiPst::create([
+            'nama_pegawai' => 'Petugas Pagi',
+            'nip' => '199301012020011001',
+            'no_hp' => '081211112222',
+        ]);
+        $siangOfficer = PegawaiPst::create([
+            'nama_pegawai' => 'Petugas Siang',
+            'nip' => '199301012020011002',
+            'no_hp' => '081233334444',
+        ]);
+
+        $jPagi = JadwalPiket::create([
+            'pegawai_pst_id' => $pagiOfficer->id,
+            'tanggal' => '2027-01-06',
+            'jenis_piket' => 'Pelayanan',
+            'shift' => 'Pagi',
+            'is_notified' => false,
+        ]);
+        $jSiang = JadwalPiket::create([
+            'pegawai_pst_id' => $siangOfficer->id,
+            'tanggal' => '2027-01-06',
+            'jenis_piket' => 'Pelayanan',
+            'shift' => 'Siang',
+            'is_notified' => false,
+        ]);
+
+        $this->artisan('piket:notify', [
+            '--date' => '2027-01-06',
+            '--shift' => 'Pagi',
+        ])->assertExitCode(0);
+
+        $this->assertTrue($jPagi->fresh()->is_notified);
+        $this->assertFalse($jSiang->fresh()->is_notified);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $r) => $r['chatId'] === '6281211112222@c.us');
+    }
 }
