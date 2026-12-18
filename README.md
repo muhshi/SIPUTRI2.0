@@ -144,6 +144,14 @@ chmod +x deploy.sh
 
 ## Changelog
 
+### 2026-12-18
+- **Notifikasi WhatsApp Jadwal Piket Bulanan & Pengingat Harian via OpenWA**:
+  - Menambahkan `OpenWaService` untuk sentralisasi integrasi OpenWA (`wa-dspot-pst`), normalisasi nomor HP Indonesia (`08...`/`8...`/`62...` → `@c.us`), pengecekan kesiapan session, dan penentuan jam layanan (Senin–Kamis vs Jumat).
+  - Menambahkan `PiketNotificationService` dan command Artisan `piket:notify-monthly` (`--month`, `--year`, `--officer`, `--test-phone`, `--delay`, `--dry-run`) untuk mengirim rekap jadwal piket bulanan (1 pesan per petugas berisi seluruh jadwal tugasnya di bulan tersebut) tanpa menimpa flag `is_notified` pengingat harian.
+  - Memperbarui command `piket:notify` (`SendPiketNotification`, mendukung `--date` dan `--dry-run`) serta `JadwalPiketService::sendNotification` agar menggunakan `OpenWaService` dan `PiketNotificationService` secara terpadu.
+  - Menambahkan tombol **Kirim WA Jadwal** (`sendMonthlyWhatsappAction`) pada toolbar kalender `JadwalPiketCalendarWidget` lengkap dengan status kesiapan session OpenWA, pilihan target (semua petugas bulan aktif, 1 petugas tertentu, atau uji coba ke nomor tes).
+  - Menambahkan `tests/Feature/PiketNotificationTest.php` untuk memverifikasi format nomor, pengingat harian, rekap bulanan, dan aksi Livewire kalender.
+
 ### 2026-12-15
 - **Optimasi Full-Page & Kerapian Layout PDF Jadwal Piket (A4 Landscape)**:
   - Menambahkan kalkulasi tinggi baris dinamis (`$rowHeightPt`) pada `ExportJadwalPiketPdfController` sehingga grid kalender mengisi proporsional seluruh tinggi halaman A4 Landscape (~95% *full-page*) tanpa area kosong berlebih di bawah namun tetap terkunci **tepat 1 halaman**.

@@ -425,6 +425,16 @@
                         </x-filament::button>
                     @endif
 
+                    <!-- Tombol Kirim WA Jadwal Bulanan -->
+                    <x-filament::button
+                        wire:click="mountAction('sendMonthlyWhatsapp')"
+                        color="success"
+                        size="sm"
+                        icon="heroicon-o-chat-bubble-left-right"
+                    >
+                        Kirim WA Jadwal
+                    </x-filament::button>
+
                     <!-- Tombol Generate Rotasi Otomatis -->
                     <x-filament::button
                         wire:click="mountAction('generateRotation')"

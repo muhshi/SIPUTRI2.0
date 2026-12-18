@@ -6,7 +6,6 @@ use App\Models\JadwalPiket;
 use App\Models\PegawaiPst;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 
 class JadwalPiketService
 {
@@ -530,37 +529,14 @@ class JadwalPiketService
             return;
         }
 
-        $no_hp = preg_replace('/[^0-9]/', '', $pegawai->no_hp);
-        if (str_starts_with($no_hp, '0')) {
-            $no_hp = '62' . substr($no_hp, 1);
-        }
-        if (!str_ends_with($no_hp, '@c.us')) {
-            $no_hp .= '@c.us';
-        }
+        $openWa = app(OpenWaService::class);
+        $notifier = app(PiketNotificationService::class);
 
-        $tanggalFormat = Carbon::parse($jadwal->tanggal)->translatedFormat('l, d F Y');
-        $pesan = "Halo *{$pegawai->nama_pegawai}*,\n\nAnda telah dijadwalkan untuk piket pada:\n📅 Tanggal: {$tanggalFormat}\n🏢 Bagian: {$jadwal->jenis_piket}\n⏰ Shift: {$jadwal->shift}\n\nTerima kasih.\n_Sistem SIPUTRI2.0_";
+        $pesan = $notifier->buildDailyMessage($jadwal);
+        $result = $openWa->sendText($pegawai->no_hp, $pesan);
 
-        try {
-            $apiUrl = config('services.openwa.url', env('OPENWA_API_URL', 'http://openwa-api:2785'));
-            $sessionId = config('services.openwa.session_id', env('OPENWA_SESSION_ID', 'wa-dspot-pst'));
-            $apiKey = config('services.openwa.api_key', env('OPENWA_API_KEY'));
-
-            $req = Http::timeout(5);
-            if ($apiKey) {
-                $req->withHeaders(['X-API-Key' => $apiKey]);
-            }
-
-            $response = $req->post("{$apiUrl}/api/sessions/{$sessionId}/messages/send-text", [
-                'chatId' => $no_hp,
-                'text' => $pesan,
-            ]);
-
-            if ($response->successful()) {
-                $jadwal->update(['is_notified' => true]);
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Gagal mengirim WhatsApp JadwalPiket: ' . $e->getMessage());
+        if ($result['success']) {
+            $jadwal->update(['is_notified' => true]);
         }
     }
 }

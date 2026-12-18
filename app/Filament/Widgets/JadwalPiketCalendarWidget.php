@@ -7,6 +7,8 @@ use App\Models\JadwalPiket;
 use App\Models\PegawaiPst;
 use App\Services\IndonesianHolidayService;
 use App\Services\JadwalPiketService;
+use App\Services\OpenWaService;
+use App\Services\PiketNotificationService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -408,6 +410,127 @@ class JadwalPiketCalendarWidget extends Widget implements HasActions, HasForms
                     ->title('Jadwal Dihapus')
                     ->success()
                     ->send();
+            });
+    }
+
+    public function sendMonthlyWhatsappAction(): Action
+    {
+        return Action::make('sendMonthlyWhatsapp')
+            ->label('Kirim WA Jadwal')
+            ->icon('heroicon-o-chat-bubble-left-right')
+            ->color('success')
+            ->modalHeading(fn () => 'Kirim Rekap Jadwal Piket via WhatsApp — ' . Carbon::create((int) $this->currentYear, (int) $this->currentMonth, 1)->locale('id')->translatedFormat('F Y'))
+            ->modalDescription('Setiap petugas menerima 1 pesan WhatsApp berisi daftar lengkap jadwal tugasnya pada bulan ini melalui OpenWA.')
+            ->modalSubmitActionLabel('Kirim Sekarang')
+            ->form(function () {
+                $month = (int) $this->currentMonth;
+                $year = (int) $this->currentYear;
+                $notifier = app(PiketNotificationService::class);
+                $openWa = app(OpenWaService::class);
+
+                $summary = $notifier->getMonthlyRecipientSummary($year, $month);
+                $session = $openWa->getSessionStatus();
+
+                $sessionText = $session['ready']
+                    ? "Gateway OpenWA aktif: session {$openWa->getSessionId()} ({$session['phone']})"
+                    : 'Peringatan: Session OpenWA (' . $openWa->getSessionId() . ') belum ready (' . ($session['status'] ?? $session['error'] ?? 'offline') . ').';
+
+                $missingInfo = empty($summary['missing_phone_names'])
+                    ? 'Semua petugas terjadwal sudah memiliki nomor HP.'
+                    : 'Belum ada nomor HP (' . count($summary['missing_phone_names']) . '): ' . implode(', ', array_slice($summary['missing_phone_names'], 0, 5)) . (count($summary['missing_phone_names']) > 5 ? ', ...' : '');
+
+                $officerOptions = $summary['grouped']
+                    ->mapWithKeys(function (array $entry) {
+                        $p = $entry['pegawai'];
+                        $count = $entry['jadwals']->count();
+                        $hpLabel = $entry['valid_phone'] ? $p->no_hp : 'NO HP KOSONG';
+
+                        return [$p->id => "{$p->nama_pegawai} ({$count} tugas — {$hpLabel})"];
+                    })
+                    ->all();
+
+                return [
+                    \Filament\Schemas\Components\Section::make('Status Kesiapan')
+                        ->description("{$sessionText} | Petugas terjadwal: {$summary['total_officers']} orang ({$summary['ready_count']} siap kirim dari {$summary['total_slots']} slot). {$missingInfo}")
+                        ->schema([]),
+                    Radio::make('target_mode')
+                        ->label('Target Pengiriman')
+                        ->options([
+                            'all' => "Semua petugas terjadwal di {$summary['month_label']} ({$summary['ready_count']} orang siap kirim)",
+                            'single' => 'Hanya 1 petugas tertentu',
+                            'test' => 'Uji coba kirim 1 contoh pesan ke nomor tes saja',
+                        ])
+                        ->default('all')
+                        ->live()
+                        ->required(),
+                    Select::make('officer_id')
+                        ->label('Pilih Petugas')
+                        ->options($officerOptions)
+                        ->searchable()
+                        ->visible(fn (callable $get) => $get('target_mode') === 'single')
+                        ->required(fn (callable $get) => $get('target_mode') === 'single'),
+                    TextInput::make('test_phone')
+                        ->label('Nomor WA Uji Coba')
+                        ->placeholder('Contoh: 085159139960')
+                        ->helperText('Akan mengirim 1 contoh rekap jadwal petugas pertama ke nomor ini untuk cek format.')
+                        ->tel()
+                        ->visible(fn (callable $get) => $get('target_mode') === 'test')
+                        ->required(fn (callable $get) => $get('target_mode') === 'test'),
+                ];
+            })
+            ->action(function (array $data) {
+                @set_time_limit(180);
+
+                $month = (int) $this->currentMonth;
+                $year = (int) $this->currentYear;
+                $mode = $data['target_mode'] ?? 'all';
+
+                $openWa = app(OpenWaService::class);
+                $session = $openWa->getSessionStatus();
+                if (!$session['ready']) {
+                    Notification::make()
+                        ->title('Session OpenWA Tidak Siap')
+                        ->body('Status session ' . $openWa->getSessionId() . ': ' . ($session['status'] ?? $session['error'] ?? 'offline'))
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $officerId = $mode === 'single' && !empty($data['officer_id']) ? (int) $data['officer_id'] : null;
+                $testPhone = $mode === 'test' && !empty($data['test_phone']) ? (string) $data['test_phone'] : null;
+
+                $result = app(PiketNotificationService::class)->sendMonthlySummary(
+                    $year,
+                    $month,
+                    $officerId,
+                    1,
+                    false,
+                    $testPhone
+                );
+
+                if ($result['total_officers'] === 0) {
+                    Notification::make()
+                        ->title('Tidak Ada Jadwal')
+                        ->body("Belum ada jadwal piket pada bulan {$result['month_label']}.")
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                $body = "Terkirim: {$result['sent']} | Dilewati: {$result['skipped']} | Gagal: {$result['failed']}.";
+                $notif = Notification::make()
+                    ->title("Pengiriman WA {$result['month_label']} Selesai")
+                    ->body($body);
+
+                if ($result['failed'] > 0) {
+                    $notif->warning();
+                } else {
+                    $notif->success();
+                }
+
+                $notif->send();
             });
     }
 
