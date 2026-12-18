@@ -106,18 +106,18 @@ class PiketNotificationTest extends TestCase
             'no_hp' => '085612345678',
         ]);
 
-        $j1 = JadwalPiket::create([
-            'pegawai_pst_id' => $officer->id,
-            'tanggal' => '2027-01-04',
-            'jenis_piket' => 'Pelayanan',
-            'shift' => 'Pagi',
-            'is_notified' => false,
-        ]);
         $j2 = JadwalPiket::create([
             'pegawai_pst_id' => $officer->id,
             'tanggal' => '2027-01-15',
             'jenis_piket' => 'Pengaduan/Disabilitas',
             'shift' => 'Siang',
+            'is_notified' => false,
+        ]);
+        $j1 = JadwalPiket::create([
+            'pegawai_pst_id' => $officer->id,
+            'tanggal' => '2027-01-04',
+            'jenis_piket' => 'Pelayanan',
+            'shift' => 'Pagi',
             'is_notified' => false,
         ]);
 
@@ -129,11 +129,21 @@ class PiketNotificationTest extends TestCase
 
         Http::assertSentCount(2); // 1 session check + 1 combined summary message
         Http::assertSent(function (Request $request) {
-            return str_ends_with($request->url(), '/messages/send-text')
-                && $request['chatId'] === '6285612345678@c.us'
-                && str_contains($request['text'], 'Total penugasan bulan ini: *2 kali*')
-                && str_contains($request['text'], '08.00 - 12.00 WIB')
-                && str_contains($request['text'], '11.30 - 15.30 WIB');
+            if (!str_ends_with($request->url(), '/messages/send-text')) {
+                return false;
+            }
+
+            $text = $request['text'];
+            $posFirst = strpos($text, '1. *Senin, 04 Januari 2027*');
+            $posSecond = strpos($text, '2. *Jumat, 15 Januari 2027*');
+
+            return $request['chatId'] === '6285612345678@c.us'
+                && $posFirst !== false
+                && $posSecond !== false
+                && $posFirst < $posSecond
+                && str_contains($text, 'Total penugasan bulan ini: *2 kali*')
+                && str_contains($text, '08.00 - 12.00 WIB')
+                && str_contains($text, '11.30 - 15.30 WIB');
         });
 
         // Flag harian tetap false agar pengingat hari-H jam 06:00 tetap terkirim

@@ -41,10 +41,9 @@ class PiketNotificationService
     public function buildMonthlySummaryMessage(PegawaiPst $pegawai, Collection $jadwals, int $year, int $month): string
     {
         $monthLabel = Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F Y');
-        $sorted = $jadwals->sortBy([
-            fn (JadwalPiket $j) => Carbon::parse($j->tanggal)->format('Y-m-d'),
-            fn (JadwalPiket $j) => $j->shift === 'Pagi' ? 0 : 1,
-        ])->values();
+        $sorted = $jadwals->sortBy(
+            fn (JadwalPiket $j) => Carbon::parse($j->tanggal)->format('Y-m-d') . '_' . ($j->shift === 'Pagi' ? '0' : '1')
+        )->values();
 
         $pesan = "Halo *{$pegawai->nama_pegawai}*,\n\n";
         $pesan .= "Berikut adalah *Jadwal Piket Pelayanan Statistik Terpadu (PST)* BPS Kabupaten Demak untuk bulan *{$monthLabel}*:\n\n";
